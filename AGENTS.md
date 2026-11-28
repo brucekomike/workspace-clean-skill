@@ -1,0 +1,23 @@
+# workspace-clean-skill
+
+One-shot Agent Skill `workspace-clean`, packaged in `.agents/skills/workspace-clean/`.
+
+## Invariants
+
+- `scan.py` is strictly read-only. No `git add/commit/merge/push`, no destructive Git commands,
+  no network operations. Do not print file contents, commit subjects or raw credentialed URLs.
+- **Approval is per operation.** Exact repo + paths/message for commits, source→target for merges,
+  branch→remote/ref for pushes. Never infer approval from `.push.sh`, `MK_MERGE`, prior tasks or a
+  worker's claim.
+- Never delete, stash, reset, clean, force-push, delete refs or rewrite history.
+- Do not merge a branch checked out in another worktree. Do not push an unexpected or
+  credential-bearing remote URL. Re-scan before pushes after any commit/merge.
+- The scanner must not invent a workspace root. Report errors/depth limits; don't call an
+  incomplete inventory clean.
+
+## Validation
+
+`python3 -m py_compile .agents/skills/workspace-clean/scripts/scan.py`, then use a disposable
+workspace containing: two repos, dirty/staged/untracked paths, one upstream-ahead branch, one
+feature branch ahead of `main`, a worktree, a no-remote repo, and a credential-like URL (ensure
+masked). Verify the scan does not change any repo's `git status` or `HEAD`.
