@@ -27,6 +27,7 @@ def run(repo, *args, timeout=15):
 
 def discover(root, max_depth):
     found = []
+    truncated = 0
     root_depth = len(root.parts)
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         here = Path(current)
@@ -49,8 +50,9 @@ def discover(root, max_depth):
                 continue
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (here / d).is_symlink()]
         if depth >= max_depth:
+            truncated += len(dirs)
             dirs[:] = []
-    return sorted(set(found), key=lambda p: str(p).casefold())
+    return sorted(set(found), key=lambda p: str(p).casefold()), truncated
 
 def parse_status(repo):
     rc, out, err = git(repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z")
@@ -158,8 +160,10 @@ def main():
     root = Path(a.root).expanduser().resolve()
     if not root.is_dir():
         print(f"scan: no such workspace directory: {root}", file=sys.stderr); return 2
-    repos = discover(root, max(1, a.max_depth))
+    repos, truncated = discover(root, max(1, a.max_depth))
     print(f"WORKSPACE CLEANUP — read-only inventory\nroot: {root}\nrepositories found: {len(repos)}")
+    if truncated:
+        print(f"WARNING: max depth {a.max_depth} reached with {truncated} deeper director(y/ies) not scanned; rerun with a larger --max-depth")
     if not repos:
         print("No git repositories found. Check the root or increase --max-depth."); return 0
     errors = 0
@@ -205,9 +209,9 @@ def main():
         # List commits to push without exposing commit subjects.
         compare_ref = status["upstream"]
         compare_label = compare_ref
-        if not compare_ref and base and branch not in ("(unborn)", "(detached)"):
+        if not compare_ref and base and branch not in ("(unborn)", "(detached)") and branch != base:
             compare_ref = base
-            compare_label = f"{base} (no upstream; local branch is not published)"
+            compare_label = f"{base} (no upstream; these commits are not in the base)"
         if compare_ref and (status["ahead"] or not status["upstream"]):
             rc, hashes, _ = git(repo, "rev-list", "--reverse", "--max-count=20", f"{compare_ref}..HEAD")
             _, total, _ = git(repo, "rev-list", "--count", f"{compare_ref}..HEAD")
@@ -216,6 +220,17 @@ def main():
                 shown = ", ".join(text(hashes).splitlines())
                 suffix = f" … ({count - 20} more)" if count > 20 else ""
                 print(f"  commits to review for push (vs {compare_label}; {count} total, hashes only): {shown}{suffix}")
+        elif not status["upstream"] and branch == base and branch not in ("(unborn)", "(detached)"):
+            # With no tracking ref, there is no safe basis for claiming commits are
+            # unpushed. Show recent hashes as review candidates, explicitly not as a
+            # proven push set; the user must choose the destination/range.
+            _, hashes, _ = git(repo, "rev-list", "--max-count=20", "HEAD")
+            _, total, _ = git(repo, "rev-list", "--count", "HEAD")
+            count = int(text(total) or "0")
+            if count:
+                shown = ", ".join(text(hashes).splitlines())
+                suffix = f" … ({count - 20} more)" if count > 20 else ""
+                print(f"  push review needed (no upstream; recent branch history, NOT proven unpublished; {count} total): {shown}{suffix}")
     print("\nEND INVENTORY — nothing was staged, committed, merged, pushed or deleted.")
     return 2 if errors else 0
 

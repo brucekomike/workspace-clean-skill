@@ -44,7 +44,9 @@ Summarize by repo, then ask the user to choose each action separately:
    commit count and whether it is checked out in another worktree. Ask which exact source → target
    pairs to merge. Never merge a branch still in an active agent worktree.
 3. **Push:** show branch, number/hash of commits ahead, configured upstream/remote and whether
-   the remote URL is credential-free. Ask which exact branches and target refs to push.
+   the remote URL is credential-free. Mark branches checked out in another worktree as active;
+   don't offer them for push until the owner confirms the worker is finished and the worktree is
+   clean. Ask which exact branches and target refs to push.
 
 A single explicit answer can approve several named operations, but the plan must state each repo,
 path set, merge direction, or push destination before proceeding. **Do not treat the workspace
@@ -79,6 +81,8 @@ If the user declines or defers an item, leave it untouched. No answer means no a
 
 - Rescan after commits and merges, then ask again if the actual commit set or remote differs from
   the approved plan. Verify the configured remote and exact target ref immediately before pushing.
+- If the branch is checked out in another worktree, stop until the owner confirms that worker is
+  finished; verify that worktree is clean before pushing.
 - Stop if a remote URL embeds credentials or points somewhere unexpected. Do not substitute a
   guessed remote, use a proxy-rewritten URL without verification, or push a branch with no approved
   destination.
