@@ -28,6 +28,8 @@ def run(repo, *args, timeout=15):
 def discover(root, max_depth):
     found = []
     truncated = 0
+    skipped_generated = 0
+    skipped_symlinks = 0
     root_depth = len(root.parts)
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         here = Path(current)
@@ -48,11 +50,19 @@ def discover(root, max_depth):
             if rc == 0 and text(out) == "true":
                 dirs[:] = []
                 continue
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (here / d).is_symlink()]
+        keep = []
+        for d in dirs:
+            if d in SKIP_DIRS:
+                skipped_generated += 1
+            elif (here / d).is_symlink():
+                skipped_symlinks += 1
+            else:
+                keep.append(d)
+        dirs[:] = keep
         if depth >= max_depth:
             truncated += len(dirs)
             dirs[:] = []
-    return sorted(set(found), key=lambda p: str(p).casefold()), truncated
+    return sorted(set(found), key=lambda p: str(p).casefold()), truncated, skipped_generated, skipped_symlinks
 
 def parse_status(repo):
     rc, out, err = git(repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z")
@@ -160,10 +170,14 @@ def main():
     root = Path(a.root).expanduser().resolve()
     if not root.is_dir():
         print(f"scan: no such workspace directory: {root}", file=sys.stderr); return 2
-    repos, truncated = discover(root, max(1, a.max_depth))
+    repos, truncated, skipped_generated, skipped_symlinks = discover(root, max(1, a.max_depth))
     print(f"WORKSPACE CLEANUP — read-only inventory\nroot: {root}\nrepositories found: {len(repos)}")
     if truncated:
         print(f"WARNING: max depth {a.max_depth} reached with {truncated} deeper director(y/ies) not scanned; rerun with a larger --max-depth")
+    if skipped_generated:
+        print(f"NOTE: {skipped_generated} common generated/cache director(y/ies) were skipped")
+    if skipped_symlinks:
+        print(f"NOTE: {skipped_symlinks} symlink director(y/ies) were not followed; inspect separately if they may contain repos")
     if not repos:
         print("No git repositories found. Check the root or increase --max-depth."); return 0
     errors = 0

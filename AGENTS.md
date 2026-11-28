@@ -12,8 +12,8 @@ One-shot Agent Skill `workspace-clean`, packaged in `.agents/skills/workspace-cl
 - Never delete, stash, reset, clean, force-push, delete refs or rewrite history.
 - Do not merge a branch checked out in another worktree. Do not push an unexpected or
   credential-bearing remote URL. Re-scan before pushes after any commit/merge.
-- The scanner must not invent a workspace root. Report errors/depth limits; don't call an
-  incomplete inventory clean.
+- The scanner must not invent a workspace root. Report errors, depth limits, skipped generated
+  directories and un-followed symlinks; don't call an incomplete inventory clean.
 
 ## Validation
 

@@ -29,6 +29,8 @@ This only reads Git metadata. It reports every discovered repo, changed path nam
 branch/upstream ahead/behind counts, local branches with commits not in the likely default branch,
 worktree locations, and remotes. Remote credentials are masked/flagged; commit subjects and file
 contents are never printed. It does **not** stage, commit, merge, push or delete anything.
+It skips common generated/cache directories and does not follow symlink directories; the scan
+reports those counts so you can inspect them separately if they may contain repositories.
 
 If it reports a repo error, depth limit, missing default branch or uncertain remote, surface that
 uncertainty; don't fill gaps by guessing. If there are many repos, group findings and ask about
