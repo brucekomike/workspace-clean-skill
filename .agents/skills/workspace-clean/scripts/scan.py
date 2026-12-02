@@ -25,11 +25,13 @@ def run(repo, *args, timeout=15):
     rc, out, _ = git(repo, *args, timeout=timeout)
     return text(out) if rc == 0 else ""
 
-def discover(root, max_depth):
+def discover(root, max_depth, include_hidden=False):
     found = []
     truncated = 0
     skipped_generated = 0
     skipped_symlinks = 0
+    skipped_hidden = 0
+    hidden_names = set()
     root_depth = len(root.parts)
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         here = Path(current)
@@ -56,13 +58,24 @@ def discover(root, max_depth):
                 skipped_generated += 1
             elif (here / d).is_symlink():
                 skipped_symlinks += 1
+            elif d.startswith(".") and not include_hidden:
+                # A dot-directory is tool/editor state or a private tree (on the hub that
+                # is .config, .storage, .qwen, .nodes) - never a project. Counted and named
+                # instead of pruned silently, because an inventory that drops repos without
+                # saying so turns "nothing unpushed" into a false claim.
+                skipped_hidden += 1
+                try:
+                    hidden_names.add(str((here / d).relative_to(root)))
+                except ValueError:
+                    hidden_names.add(d)
             else:
                 keep.append(d)
         dirs[:] = keep
         if depth >= max_depth:
             truncated += len(dirs)
             dirs[:] = []
-    return sorted(set(found), key=lambda p: str(p).casefold()), truncated, skipped_generated, skipped_symlinks
+    return (sorted(set(found), key=lambda p: str(p).casefold()), truncated, skipped_generated,
+            skipped_symlinks, skipped_hidden, sorted(hidden_names))
 
 def parse_status(repo):
     rc, out, err = git(repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z")
@@ -165,17 +178,24 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", help="workspace root; pass explicitly, do not guess")
     ap.add_argument("--max-depth", type=int, default=10, help="maximum directory depth below root (default 10)")
+    ap.add_argument("--include-hidden", action="store_true",
+                    help="descend into dot-directories too (default: skip them)")
     ap.add_argument("--max-paths", type=int, default=12, help="maximum changed paths shown per repo")
     a = ap.parse_args()
     root = Path(a.root).expanduser().resolve()
     if not root.is_dir():
         print(f"scan: no such workspace directory: {root}", file=sys.stderr); return 2
-    repos, truncated, skipped_generated, skipped_symlinks = discover(root, max(1, a.max_depth))
+    repos, truncated, skipped_generated, skipped_symlinks, skipped_hidden, hidden_names = discover(
+        root, max(1, a.max_depth), include_hidden=getattr(a, "include_hidden", False))
     print(f"WORKSPACE CLEANUP — read-only inventory\nroot: {root}\nrepositories found: {len(repos)}")
     if truncated:
         print(f"WARNING: max depth {a.max_depth} reached with {truncated} deeper director(y/ies) not scanned; rerun with a larger --max-depth")
     if skipped_generated:
         print(f"NOTE: {skipped_generated} common generated/cache director(y/ies) were skipped")
+    if skipped_hidden:
+        shown = ", ".join(hidden_names[:6]) + (" ..." if len(hidden_names) > 6 else "")
+        print(f"NOTE: {skipped_hidden} hidden (dot) director(y/ies) were skipped: {shown}")
+        print("      repos inside them are NOT in this inventory; rerun with --include-hidden")
     if skipped_symlinks:
         print(f"NOTE: {skipped_symlinks} symlink director(y/ies) were not followed; inspect separately if they may contain repos")
     if not repos:
