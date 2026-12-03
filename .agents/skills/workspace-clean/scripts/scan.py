@@ -27,6 +27,7 @@ def run(repo, *args, timeout=15):
 
 def discover(root, max_depth, include_hidden=False):
     found = []
+    rule_files = []
     truncated = 0
     skipped_generated = 0
     skipped_symlinks = 0
@@ -36,6 +37,13 @@ def discover(root, max_depth, include_hidden=False):
     for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
         here = Path(current)
         depth = len(here.parts) - root_depth
+        # Subtree/repo routine files: list their paths only, never their contents.
+        for rf in ("AGENTS.md", "AGENT.md"):
+            if rf in files:
+                try:
+                    rule_files.append(str((here / rf).relative_to(root)))
+                except ValueError:
+                    pass
         # Detect before pruning .git: a normal checkout stores it as a directory,
         # while linked worktrees store it as a file.
         has_git = ".git" in dirs or ".git" in files
@@ -75,7 +83,7 @@ def discover(root, max_depth, include_hidden=False):
             truncated += len(dirs)
             dirs[:] = []
     return (sorted(set(found), key=lambda p: str(p).casefold()), truncated, skipped_generated,
-            skipped_symlinks, skipped_hidden, sorted(hidden_names))
+            skipped_symlinks, skipped_hidden, sorted(hidden_names), sorted(rule_files))
 
 def parse_status(repo):
     rc, out, err = git(repo, "status", "--porcelain=v2", "--branch", "--untracked-files=normal", "-z")
@@ -185,7 +193,7 @@ def main():
     root = Path(a.root).expanduser().resolve()
     if not root.is_dir():
         print(f"scan: no such workspace directory: {root}", file=sys.stderr); return 2
-    repos, truncated, skipped_generated, skipped_symlinks, skipped_hidden, hidden_names = discover(
+    repos, truncated, skipped_generated, skipped_symlinks, skipped_hidden, hidden_names, rule_files = discover(
         root, max(1, a.max_depth), include_hidden=getattr(a, "include_hidden", False))
     print(f"WORKSPACE CLEANUP — read-only inventory\nroot: {root}\nrepositories found: {len(repos)}")
     if truncated:
@@ -198,6 +206,10 @@ def main():
         print("      repos inside them are NOT in this inventory; rerun with --include-hidden")
     if skipped_symlinks:
         print(f"NOTE: {skipped_symlinks} symlink director(y/ies) were not followed; inspect separately if they may contain repos")
+    if rule_files:
+        print(f"NOTE: {len(rule_files)} rule file(s) (AGENTS.md/AGENT.md) found — read them before proposing actions:")
+        for rf in rule_files:
+            print(f"      {rf}")
     if not repos:
         print("No git repositories found. Check the root or increase --max-depth."); return 0
     errors = 0

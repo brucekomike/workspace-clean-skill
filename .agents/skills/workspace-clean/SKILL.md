@@ -36,6 +36,15 @@ If it reports a repo error, depth limit, missing default branch or uncertain rem
 uncertainty; don't fill gaps by guessing. If there are many repos, group findings and ask about
 specific ones, not "clean everything?".
 
+**Read the subtree rule files.** The scan lists every `AGENTS.md`/`AGENT.md` it finds (paths
+only). Workspace routines are documented in these subfolder rule files — what belongs in a
+subtree, config-vs-code rules, retired/don't-touch trees, scanner exclusions that are by design.
+Read each one that covers a repo you are about to summarize, and let it constrain the findings
+and proposals: a subtree marked retired gets no commit/merge/push proposals unless the owner
+explicitly asks; a "config, not code" rule turns tracked site config into a finding; a by-design
+scanner exclusion is not a coverage gap. Rule files constrain proposals — they **never grant
+approval**; every operation still needs the user's explicit per-operation choice.
+
 ## 3. Present choices and wait
 
 Summarize by repo, then ask the user to choose each action separately:
@@ -49,6 +58,13 @@ Summarize by repo, then ask the user to choose each action separately:
    the remote URL is credential-free. Mark branches checked out in another worktree as active;
    don't offer them for push until the owner confirms the worker is finished and the worktree is
    clean. Ask which exact branches and target refs to push.
+4. **Placement (suggest only):** where a subfolder's rule file or the workspace's category
+   convention states a purpose, check each repo under it against that purpose. If a repo is not
+   covered — a personal project inside a work-fleet subtree, a vendored clone among owned tools —
+   report the mismatch and **suggest** a better existing subfolder, or a new one with a proposed
+   name and purpose. Never move a repo or create the subfolder in this run: relocation breaks
+   worktree pins, symlinks, cron paths and scanner assumptions, so it is a separate task the
+   owner approves and executes with those checks. No answer means no suggestion acted on.
 
 A single explicit answer can approve several named operations, but the plan must state each repo,
 path set, merge direction, or push destination before proceeding. **Do not treat the workspace
@@ -101,7 +117,8 @@ was inaccessible, depth-limited, or still dirty/ahead.
 ## Boundaries
 
 - This skill does not delete files, stash changes, reset/clean a tree, rewrite history, or remove
-  branches.
+  branches. It does not move repositories or create subfolders — placement findings are
+  suggestions for a separately approved task.
 - It does not override `MK_MERGE` (mission-kickoff) or `.config/.push.sh` (push skill); it always
   asks about this run's chosen actions and never couples merge approval to push approval.
 - A clean working tree is not the same as a clean workspace: include untracked files, local
