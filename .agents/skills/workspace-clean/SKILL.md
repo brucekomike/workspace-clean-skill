@@ -31,6 +31,10 @@ worktree locations, and remotes. Remote credentials are masked/flagged; commit s
 contents are never printed. It does **not** stage, commit, merge, push or delete anything.
 It skips common generated/cache directories and does not follow symlink directories; the scan
 reports those counts so you can inspect them separately if they may contain repositories.
+A directory containing a **`.noscan`** dot-file is excluded subtree-wide (including a repo in
+the flagged directory itself); these skips are counted and named in a NOTE like every other
+exclusion. All three workspace scanners (mission-kickoff, workspace-clean, workspace-qa)
+honor the same flag.
 
 If it reports a repo error, depth limit, missing default branch or uncertain remote, surface that
 uncertainty; don't fill gaps by guessing. If there are many repos, group findings and ask about

@@ -25,5 +25,6 @@ One-shot Agent Skill `workspace-clean`, packaged in `.agents/skills/workspace-cl
 `python3 -m py_compile .agents/skills/workspace-clean/scripts/scan.py`, then use a disposable
 workspace containing: two repos, dirty/staged/untracked paths, one upstream-ahead branch, one
 feature branch ahead of `main`, a worktree, a no-remote repo, a credential-like URL (ensure
-masked), and an `AGENTS.md` in a subfolder (ensure its path is listed and its contents are not
-printed). Verify the scan does not change any repo's `git status` or `HEAD`.
+masked), an `AGENTS.md` in a subfolder (ensure its path is listed and its contents are not
+printed), and a directory with a `.noscan` flag containing a repo (ensure the repo is excluded
+and the skip is named). Verify the scan does not change any repo's `git status` or `HEAD`.
