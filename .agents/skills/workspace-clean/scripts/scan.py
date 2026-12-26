@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Read-only inventory of git repositories in one workspace. Never changes repositories."""
 import argparse
+from datetime import datetime, timezone
 from fnmatch import fnmatch
+import json
 import os
 import re
 import subprocess
@@ -219,6 +221,45 @@ def matches_pattern(rel, patterns):
             return True
     return False
 
+def pending_slug(rel):
+    """Turn a relative repo path into a filesystem-safe filename stem."""
+    if rel == ".":
+        return "root"
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "__", rel).strip("_")
+    return slug or "repo"
+
+def export_pending_entry(root, repo, rel, status, remotes, reason):
+    """Write a pending-push JSON descriptor to <root>/.local/pendings/<slug>.json."""
+    branch = status["branch"]
+    if status["detached"] or branch == "(unborn)" or status["ahead"] <= 0 or not remotes:
+        return None
+    upstream = status["upstream"]
+    if upstream and "/" in upstream:
+        remote, target_ref = upstream.split("/", 1)
+    else:
+        remote = "origin" if "origin" in remotes else remotes[0]
+        target_ref = branch
+    head_commit = run(repo, "rev-parse", "HEAD")
+    remote_url = safe_remote(repo, remote)
+    pendings_dir = root / ".local" / "pendings"
+    pendings_dir.mkdir(parents=True, exist_ok=True)
+    out_path = pendings_dir / f"{pending_slug(rel)}.json"
+    payload = {
+        "relative_path": rel,
+        "repo_path": str(repo),
+        "branch": branch,
+        "remote": remote,
+        "target_ref": target_ref,
+        "head_commit": head_commit,
+        "ahead_count": status["ahead"],
+        "remote_url": remote_url,
+        "reason": reason,
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source": "workspace-clean",
+    }
+    out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return out_path
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", help="workspace root; pass explicitly, do not guess")
@@ -226,6 +267,10 @@ def main():
     ap.add_argument("--include-hidden", action="store_true",
                     help="descend into dot-directories too (default: skip them)")
     ap.add_argument("--max-paths", type=int, default=12, help="maximum changed paths shown per repo")
+    ap.add_argument("--export-pendings", action="store_true",
+                    help="write unpushed repos (ahead > 0) to <root>/.local/pendings/<slug>.json")
+    ap.add_argument("--reason", default="PUSH_MODE=ask",
+                    help="reason recorded in exported pending-push JSONs (default: PUSH_MODE=ask)")
     a = ap.parse_args()
     root = Path(a.root).expanduser().resolve()
     if not root.is_dir():
@@ -267,6 +312,7 @@ def main():
     if not repos:
         print("No git repositories found. Check the root or increase --max-depth."); return 0
     errors = 0
+    exported_pendings = []
     seen_common_dirs = set()
     for repo in repos:
         rel = str(repo.relative_to(root)) or "."
@@ -291,6 +337,11 @@ def main():
         remotes = run(repo, "remote").splitlines()
         for remote in remotes:
             print(f"  remote: {remote} -> {safe_remote(repo, remote)}")
+        if a.export_pendings and status["ahead"] > 0:
+            exported = export_pending_entry(root, repo, rel, status, remotes, a.reason)
+            if exported:
+                exported_pendings.append(exported)
+                print(f"  pending push exported: {exported}")
         wt = worktrees(repo)
         common = run(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
         common = str(Path(common).resolve()) if common else str(repo)
@@ -333,6 +384,8 @@ def main():
                 shown = ", ".join(text(hashes).splitlines())
                 suffix = f" … ({count - 20} more)" if count > 20 else ""
                 print(f"  push review needed (no upstream; recent branch history, NOT proven unpublished; {count} total): {shown}{suffix}")
+    if a.export_pendings:
+        print(f"\nEXPORTED PENDINGS: {len(exported_pendings)} file(s) under {root / '.local' / 'pendings'}")
     print("\nEND INVENTORY — nothing was staged, committed, merged, pushed or deleted.")
     return 2 if errors else 0
 

@@ -117,6 +117,13 @@ If the user declines or defers an item, leave it untouched. No answer means no a
 - Use only a plain `git push <remote> <local-branch>:<approved-ref>`. Never force-push, delete
   remote refs, push tags, or push other branches as a side effect. A rejected/non-fast-forward
   push is a stop; do not retry with force.
+- When `PUSH_MODE="ask"` (or the user defers pushes for later approval), you may export unpushed
+  repos (`ahead > 0`) to `<workspace-root>/.local/pendings/<slug>.json`:
+  ```bash
+  python3 <skill-dir>/scripts/scan.py <workspace-root> --export-pendings --reason "PUSH_MODE=ask"
+  ```
+  Tools like `kore` (`P` key) read `.local/pendings/*.json` so the user can inspect and approve
+  pushes interactively without re-typing in the agent IDE.
 
 ## 5. Finish
 
