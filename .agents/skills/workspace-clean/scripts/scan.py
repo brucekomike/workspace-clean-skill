@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Read-only inventory of git repositories in one workspace. Never changes repositories."""
 import argparse
+from fnmatch import fnmatch
 import os
 import re
 import subprocess
@@ -192,6 +193,32 @@ def safe_remote(repo, name):
         return m.group(1) + safe_path
     return url
 
+def load_skip_config(root):
+    """Read optional <root>/.config/.workspace-clean.conf without executing anything."""
+    cfg = root / ".config" / ".workspace-clean.conf"
+    skip_repos, skip_branch_review = [], []
+    if not cfg.is_file():
+        return skip_repos, skip_branch_review
+    for raw in cfg.read_text("utf-8", "replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0] in ("skip-repo", "skip"):
+            skip_repos.append(parts[1].strip())
+        elif len(parts) == 2 and parts[0] == "skip-branch-review":
+            skip_branch_review.append(parts[1].strip())
+        else:
+            skip_repos.append(line)
+    return skip_repos, skip_branch_review
+
+def matches_pattern(rel, patterns):
+    for pat in patterns:
+        p = pat.rstrip("/")
+        if fnmatch(rel, p) or rel == p or rel.startswith(p + "/"):
+            return True
+    return False
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", help="workspace root; pass explicitly, do not guess")
@@ -205,6 +232,17 @@ def main():
         print(f"scan: no such workspace directory: {root}", file=sys.stderr); return 2
     repos, truncated, skipped_generated, skipped_symlinks, skipped_hidden, hidden_names, rule_files, noscan = discover(
         root, max(1, a.max_depth), include_hidden=getattr(a, "include_hidden", False))
+    skip_repos, skip_branch_review = load_skip_config(root)
+    skipped_by_config = []
+    if skip_repos:
+        kept = []
+        for repo in repos:
+            rel = str(repo.relative_to(root)) or "."
+            if matches_pattern(rel, skip_repos):
+                skipped_by_config.append(rel)
+            else:
+                kept.append(repo)
+        repos = kept
     print(f"WORKSPACE CLEANUP — read-only inventory\nroot: {root}\nrepositories found: {len(repos)}")
     if truncated:
         print(f"WARNING: max depth {a.max_depth} reached with {truncated} deeper director(y/ies) not scanned; rerun with a larger --max-depth")
@@ -223,6 +261,9 @@ def main():
     if noscan:
         print(f"NOTE: {len(noscan)} director(y/ies) excluded by a .noscan flag: {', '.join(noscan[:8])}"
               + (" ..." if len(noscan) > 8 else ""))
+    if skipped_by_config:
+        print(f"NOTE: {len(skipped_by_config)} repo(s) skipped by .config/.workspace-clean.conf: {', '.join(skipped_by_config[:8])}"
+              + (" ..." if len(skipped_by_config) > 8 else ""))
     if not repos:
         print("No git repositories found. Check the root or increase --max-depth."); return 0
     errors = 0
@@ -258,7 +299,9 @@ def main():
         else:
             seen_common_dirs.add(common)
             base = default_branch(repo, run(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").splitlines())
-            if base:
+            if matches_pattern(rel, skip_branch_review):
+                print("  branch review: skipped (.config/.workspace-clean.conf)")
+            elif base:
                 print(f"  merge base candidate: {base}")
                 for name, count, state, active, is_current in branch_candidates(repo, base, branch, wt):
                     note = f"checked out at {active}" if active else ("current checkout" if is_current else "not checked out")

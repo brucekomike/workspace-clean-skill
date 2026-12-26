@@ -36,6 +36,12 @@ the flagged directory itself); these skips are counted and named in a NOTE like 
 exclusion. All three workspace scanners (mission-kickoff, workspace-clean, workspace-qa)
 honor the same flag.
 
+For centralized per-repo exclusions (without adding untracked dotfiles inside cloned repos),
+create `<workspace-root>/.config/.workspace-clean.conf`:
+- `skip-repo <pattern>` (or bare `<pattern>`): skip the matching repo completely (counted and named in a NOTE).
+- `skip-branch-review <pattern>`: still inspect working tree and upstream status, but skip branch-merge review (useful for repos using branches for release series/versions).
+Patterns match the repo path relative to `<workspace-root>` (exact path, directory prefix, or `fnmatch` glob).
+
 If it reports a repo error, depth limit, missing default branch or uncertain remote, surface that
 uncertainty; don't fill gaps by guessing. If there are many repos, group findings and ask about
 specific ones, not "clean everything?".
