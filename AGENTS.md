@@ -7,7 +7,7 @@ One-shot Agent Skill `workspace-clean`, packaged in `.agents/skills/workspace-cl
 - `scan.py` is strictly read-only. No `git add/commit/merge/push`, no destructive Git commands,
   no network operations. Do not print file contents, commit subjects or raw credentialed URLs.
 - **Approval is per operation.** Exact repo + paths/message for commits, source→target for merges,
-  branch→remote/ref for pushes. Never infer approval from `.push.sh`, `MK_MERGE`, prior tasks or a
+  branch→remote/ref for pushes. Never infer approval from `.git-policy.sh` (legacy `.push.sh`), `MK_MERGE`, prior tasks or a
   worker's claim.
 - Never delete, stash, reset, clean, force-push, delete refs or rewrite history.
 - Do not merge a branch checked out in another worktree. Do not push an unexpected or

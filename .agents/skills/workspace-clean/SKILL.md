@@ -15,7 +15,7 @@ current working directory.
 ## 1. Identify the root; do not guess
 
 Use the root the user named. If they did not name one, inspect the current path for an existing
-workspace marker (for example `.config/.mission-kickoff.sh` or `.config/.push.sh`). If none
+workspace marker (for example `.config/.mission-kickoff.sh` or `.config/.git-policy.sh`, legacy `.push.sh`). If none
 identifies exactly one root, ask which workspace to review. Never silently treat `$HOME` as the
 workspace.
 
@@ -136,7 +136,7 @@ was inaccessible, depth-limited, or still dirty/ahead.
 - This skill does not delete files, stash changes, reset/clean a tree, rewrite history, or remove
   branches. It does not move repositories or create subfolders — placement findings are
   suggestions for a separately approved task.
-- It does not override `MK_MERGE` (mission-kickoff) or `.config/.push.sh` (push skill); it always
+- It does not override `MERGE_MODE` / `MK_MERGE` or `.config/.git-policy.sh` (legacy `.push.sh`); it always
   asks about this run's chosen actions and never couples merge approval to push approval.
 - A clean working tree is not the same as a clean workspace: include untracked files, local
   branches and unpushed commits in the inventory.

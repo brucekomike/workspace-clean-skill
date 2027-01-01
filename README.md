@@ -19,6 +19,6 @@ pushes, and may **suggest** a better subfolder (or a new one) for a repo whose n
 its subfolder's stated purpose — placement is suggestion-only; the skill never moves repos or
 creates folders. No action occurs before explicit approval. It never deletes files/branches, stashes,
 resets, rewrites history or force-pushes. Merge approval and push approval remain separate; this skill's
-one-shot asks are independent of mission-kickoff's `MK_MERGE` and the push skill's `.push.sh`.
+one-shot asks are independent of mission-kickoff's `MK_MERGE` and `git-policy`'s `.config/.git-policy.sh` (legacy `.push.sh`).
 
 Requires Python 3 and Git. Layout: `.agents/skills/workspace-clean/{SKILL.md,scripts/scan.py}`.
